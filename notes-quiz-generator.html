@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Notes Quiz Generator — Groq AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Crimson+Pro:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0d0f;
+    --surface: #0f1419;
+    --card: #141c22;
+    --card2: #19232c;
+    --border: #1e2d38;
+    --border-light: #2a3e4e;
+    --teal: #00c9a7;
+    --teal-light: #1de9c9;
+    --teal-dim: #007a66;
+    --teal-glow: rgba(0,201,167,0.15);
+    --text: #ddeef5;
+    --text-muted: #6a90a0;
+    --text-dim: #3a5060;
+    --error: #ff6b6b;
+    --radius: 8px;
+  }
+  html, body { min-height: 100vh; font-family: 'Crimson Pro', Georgia, serif; background: var(--bg); color: var(--text); }
+  .app {
+    min-height: 100vh; display: flex; flex-direction: column;
+    background: var(--bg);
+    background-image:
+      radial-gradient(ellipse 55% 35% at 0% 0%, rgba(0,201,167,0.07) 0%, transparent 65%),
+      radial-gradient(ellipse 45% 55% at 100% 100%, rgba(0,136,204,0.05) 0%, transparent 65%);
+  }
+
+  /* HEADER */
+  .header {
+    border-bottom: 1px solid var(--border);
+    padding: 16px 40px;
+    display: flex; align-items: center; gap: 14px;
+    background: rgba(10,13,15,0.92);
+    backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .header-logo {
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, var(--teal), var(--teal-dim));
+    border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+    box-shadow: 0 0 16px rgba(0,201,167,0.3);
+  }
+  .header-text h1 { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 600; line-height: 1.2; }
+  .header-text p { font-size: 11.5px; color: var(--text-muted); font-style: italic; }
+  .groq-badge {
+    margin-left: auto;
+    display: flex; align-items: center; gap: 7px;
+    padding: 5px 13px;
+    border: 1px solid var(--border-light);
+    border-radius: 20px;
+    font-size: 12px; color: var(--teal); font-weight: 600;
+    background: rgba(0,201,167,0.05);
+  }
+  .groq-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--teal); box-shadow: 0 0 6px var(--teal);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* API BANNER */
+  .api-banner {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 13px 40px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .api-label { font-size: 13px; color: var(--text-muted); white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  .api-label span { color: var(--teal); font-size: 15px; }
+  .api-input-wrap { flex: 1; position: relative; max-width: 460px; min-width: 200px; }
+  .api-input {
+    width: 100%;
+    padding: 9px 40px 9px 13px;
+    background: var(--card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'Crimson Pro', serif; font-size: 14px;
+    outline: none; transition: border-color 0.2s; letter-spacing: 0.03em;
+  }
+  .api-input:focus { border-color: var(--teal-dim); box-shadow: 0 0 0 2px rgba(0,201,167,0.1); }
+  .api-input::placeholder { color: var(--text-dim); }
+  .api-toggle { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 14px; }
+  .api-save {
+    padding: 9px 20px;
+    background: linear-gradient(135deg, var(--teal), var(--teal-dim));
+    border: none; border-radius: var(--radius);
+    color: #040d10; font-family: 'Crimson Pro', serif; font-size: 14px; font-weight: 700;
+    cursor: pointer; transition: all 0.2s; white-space: nowrap;
+  }
+  .api-save:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,201,167,0.3); }
+  .api-saved { font-size: 12px; color: var(--teal); opacity: 0; transition: opacity 0.3s; }
+  .api-saved.show { opacity: 1; }
+  .api-help { font-size: 12px; color: var(--text-dim); margin-left: auto; }
+  .api-help a { color: var(--teal-dim); text-decoration: none; }
+  .api-help a:hover { color: var(--teal); }
+
+  /* NAV */
+  .nav { display: flex; border-bottom: 1px solid var(--border); padding: 0 40px; background: var(--surface); }
+  .nav-btn {
+    padding: 13px 22px; background: none; border: none; border-bottom: 2px solid transparent;
+    color: var(--text-muted); font-family: 'Crimson Pro', serif; font-size: 15px;
+    cursor: pointer; transition: all 0.2s; letter-spacing: 0.03em;
+  }
+  .nav-btn:hover { color: var(--text); }
+  .nav-btn.active { color: var(--teal-light); border-bottom-color: var(--teal); }
+
+  /* MAIN */
+  .main { flex: 1; padding: 34px 40px; max-width: 920px; width: 100%; margin: 0 auto; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* MODEL SELECTOR */
+  .model-label { font-size: 11.5px; color: var(--text-dim); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .model-row { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+  .model-chip {
+    padding: 7px 15px; border: 1px solid var(--border-light); border-radius: 20px;
+    font-size: 12.5px; color: var(--text-muted); cursor: pointer; transition: all 0.2s;
+    background: var(--card); display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .model-chip:hover { border-color: var(--teal-dim); color: var(--teal-light); }
+  .model-chip.selected {
+    border-color: var(--teal); color: var(--teal-light);
+    background: rgba(0,201,167,0.08); box-shadow: 0 0 10px rgba(0,201,167,0.1);
+  }
+  .chip-tag { font-size: 9.5px; color: var(--teal-dim); margin-left: 2px; }
+  .chip-tag.dim { color: var(--text-dim); }
+
+  /* DROP ZONE */
+  .drop-zone {
+    border: 2px dashed var(--border-light); border-radius: 14px;
+    padding: 56px 40px; text-align: center; cursor: pointer;
+    transition: all 0.3s ease; background: var(--card);
+    position: relative; overflow: hidden; user-select: none;
+  }
+  .drop-zone::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse 70% 50% at 50% 110%, rgba(0,201,167,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .drop-zone:hover, .drop-zone.dragging {
+    border-color: var(--teal-dim); background: #111c24;
+    transform: translateY(-2px);
+    box-shadow: 0 16px 48px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,201,167,0.1), 0 0 40px rgba(0,201,167,0.04);
+  }
+  .drop-icon { font-size: 52px; margin-bottom: 18px; display: block; }
+  .drop-zone h2 { font-family: 'Playfair Display', serif; font-size: 24px; font-weight: 600; margin-bottom: 9px; }
+  .drop-zone p { color: var(--text-muted); font-size: 15px; margin-bottom: 4px; }
+  .format-tags { display: flex; gap: 7px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+  .tag { padding: 4px 12px; border: 1px solid var(--border-light); border-radius: 20px; font-size: 11px; color: var(--text-dim); letter-spacing: 0.07em; font-weight: 600; text-transform: uppercase; }
+  .tag.vision { border-color: rgba(0,201,167,0.3); color: var(--teal-dim); background: rgba(0,201,167,0.05); }
+  .browse-btn {
+    margin-top: 22px; padding: 11px 28px;
+    background: linear-gradient(135deg, var(--teal), var(--teal-dim));
+    border: none; border-radius: var(--radius);
+    color: #040d10; font-family: 'Crimson Pro', serif; font-size: 15px; font-weight: 700;
+    cursor: pointer; letter-spacing: 0.04em; transition: all 0.2s; display: inline-block;
+  }
+  .browse-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,201,167,0.3); }
+  .vision-note {
+    display: inline-flex; align-items: center; gap: 5px; margin-top: 14px;
+    padding: 5px 13px; background: rgba(0,201,167,0.07); border: 1px solid rgba(0,201,167,0.2);
+    border-radius: 20px; font-size: 12px; color: var(--teal);
+  }
+
+  /* IMG THUMB */
+  .img-thumb-wrap { display: none; margin-top: 14px; }
+  .img-thumb-wrap.show { display: block; }
+  .img-thumb-inner { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--card); border: 1px solid var(--border-light); border-radius: 8px; }
+  .img-thumb { width: 52px; height: 52px; object-fit: cover; border-radius: 5px; border: 1px solid var(--border); }
+  .img-thumb-info { font-size: 13px; color: var(--text-muted); }
+  .img-vision-tag { font-size: 11.5px; color: var(--teal-dim); margin-top: 3px; }
+
+  /* INFO STRIP */
+  .info-strip { margin-top: 14px; padding: 13px 18px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; font-size: 13px; color: var(--text-dim); line-height: 1.75; }
+  .info-strip strong { color: var(--teal); }
+
+  /* PROCESSING */
+  .processing-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 52px 40px; text-align: center; }
+  .spinner-wrap { position: relative; width: 60px; height: 60px; margin: 0 auto 26px; }
+  .spinner { width: 60px; height: 60px; border: 2px solid var(--border); border-top-color: var(--teal); border-right-color: rgba(0,201,167,0.3); border-radius: 50%; animation: spin 1s linear infinite; }
+  .spinner-inner { position: absolute; top: 10px; left: 10px; width: 40px; height: 40px; border: 2px solid transparent; border-bottom-color: var(--teal-dim); border-radius: 50%; animation: spin 0.7s linear infinite reverse; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .processing-card h2 { font-family: 'Playfair Display', serif; font-size: 22px; margin-bottom: 10px; }
+  .processing-card .sub { color: var(--text-muted); font-size: 15px; font-style: italic; }
+  .processing-card .fname { margin-top: 10px; font-size: 13px; color: var(--text-dim); }
+  .processing-card .mused { margin-top: 6px; font-size: 12px; color: var(--teal-dim); }
+  .steps { display: flex; margin-top: 26px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .step { flex: 1; padding: 11px 6px; font-size: 11px; text-align: center; color: var(--text-dim); border-right: 1px solid var(--border); background: var(--surface); transition: all 0.4s; }
+  .step:last-child { border-right: none; }
+  .step.active { color: var(--teal-light); background: rgba(0,201,167,0.07); }
+  .step.done { color: var(--teal-dim); }
+  .step-num { font-size: 15px; display: block; margin-bottom: 2px; }
+
+  /* ERROR */
+  .error-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 32px; }
+  .error-card h2 { font-family: 'Playfair Display', serif; font-size: 20px; color: var(--error); margin-bottom: 12px; }
+  .error-box { background: rgba(255,107,107,0.08); border: 1px solid rgba(255,107,107,0.25); border-radius: 8px; padding: 13px 17px; color: #ffaaaa; font-size: 14px; line-height: 1.65; }
+
+  /* RESULT */
+  .result-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .result-header { padding: 22px 30px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; background: linear-gradient(135deg, var(--card), var(--card2)); }
+  .result-icon { width: 48px; height: 48px; background: linear-gradient(135deg, var(--teal), var(--teal-dim)); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; box-shadow: 0 0 18px rgba(0,201,167,0.2); }
+  .result-header h2 { font-family: 'Playfair Display', serif; font-size: 20px; margin-bottom: 4px; }
+  .result-header p { color: var(--text-muted); font-size: 13px; }
+  .res-model-tag { margin-left: auto; font-size: 11px; color: var(--teal-dim); border: 1px solid rgba(0,201,167,0.2); padding: 4px 10px; border-radius: 12px; background: rgba(0,201,167,0.05); white-space: nowrap; flex-shrink: 0; }
+
+  .stats-row { display: flex; border-bottom: 1px solid var(--border); }
+  .stat { flex: 1; padding: 20px; text-align: center; border-right: 1px solid var(--border); }
+  .stat:last-child { border-right: none; }
+  .stat-num { font-family: 'Playfair Display', serif; font-size: 28px; font-weight: 700; color: var(--teal-light); line-height: 1; margin-bottom: 5px; }
+  .stat-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.09em; }
+
+  .result-actions { padding: 20px 30px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn-primary { padding: 11px 24px; background: linear-gradient(135deg, var(--teal), var(--teal-dim)); border: none; border-radius: var(--radius); color: #040d10; font-family: 'Crimson Pro', serif; font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,201,167,0.3); }
+  .btn-secondary { padding: 10px 20px; background: transparent; border: 1px solid var(--border-light); border-radius: var(--radius); color: var(--text-muted); font-family: 'Crimson Pro', serif; font-size: 14px; cursor: pointer; transition: all 0.2s; }
+  .btn-secondary:hover { border-color: var(--teal-dim); color: var(--teal-light); }
+  .btn-ghost { padding: 10px 18px; background: transparent; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-dim); font-family: 'Crimson Pro', serif; font-size: 14px; cursor: pointer; transition: all 0.2s; margin-left: auto; }
+  .btn-ghost:hover { color: var(--text-muted); }
+
+  /* PREVIEW */
+  .preview-panel { border-top: 1px solid var(--border); max-height: 420px; overflow-y: auto; display: none; }
+  .preview-panel.open { display: block; }
+  .preview-panel::-webkit-scrollbar { width: 5px; }
+  .preview-panel::-webkit-scrollbar-track { background: var(--card); }
+  .preview-panel::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 3px; }
+  .preview-section { padding: 18px 30px; border-bottom: 1px solid var(--border); }
+  .preview-section:last-child { border-bottom: none; }
+  .preview-section h3 { font-family: 'Playfair Display', serif; font-size: 12px; color: var(--teal); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 12px; }
+  .mcq-item { margin-bottom: 12px; padding: 13px 15px; background: rgba(10,13,15,0.5); border-radius: 6px; border-left: 2px solid var(--teal-dim); }
+  .mcq-q { font-size: 14px; color: var(--text); margin-bottom: 8px; font-weight: 500; }
+  .mcq-opt { font-size: 13px; color: var(--text-muted); padding: 2px 0; }
+  .mcq-opt.correct { color: var(--teal); font-weight: 600; }
+  .short-item { margin-bottom: 11px; padding: 12px 15px; background: rgba(10,13,15,0.5); border-radius: 6px; border-left: 2px solid var(--border-light); }
+  .short-q { font-size: 14px; color: var(--text); margin-bottom: 6px; font-weight: 500; }
+  .short-a { font-size: 13px; color: var(--text-muted); font-style: italic; line-height: 1.6; }
+
+  /* HISTORY */
+  .history-empty { text-align: center; padding: 80px 40px; color: var(--text-dim); }
+  .history-empty .ei { font-size: 50px; margin-bottom: 20px; display: block; opacity: 0.3; }
+  .history-empty h3 { font-family: 'Playfair Display', serif; font-size: 22px; color: var(--text-muted); margin-bottom: 8px; }
+  .section-title { font-family: 'Playfair Display', serif; font-size: 18px; color: var(--text); margin-bottom: 18px; display: flex; align-items: center; gap: 12px; }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .history-list { display: flex; flex-direction: column; gap: 10px; }
+  .history-item { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; display: flex; align-items: center; gap: 14px; transition: all 0.2s; }
+  .history-item:hover { border-color: var(--border-light); background: var(--card2); }
+  .h-icon { width: 42px; height: 42px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .h-info { flex: 1; min-width: 0; }
+  .h-name { font-size: 15px; color: var(--text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+  .h-meta { font-size: 12px; color: var(--text-dim); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .h-badge { font-size: 10.5px; color: var(--teal-dim); border: 1px solid rgba(0,201,167,0.15); padding: 2px 7px; border-radius: 10px; background: rgba(0,201,167,0.04); }
+  .h-dl { padding: 8px 16px; background: transparent; border: 1px solid var(--border-light); border-radius: 6px; color: var(--teal); font-family: 'Crimson Pro', serif; font-size: 13px; cursor: pointer; transition: all 0.2s; white-space: nowrap; flex-shrink: 0; }
+  .h-dl:hover { background: rgba(0,201,167,0.08); border-color: var(--teal-dim); }
+
+  @media(max-width:640px) {
+    .header { padding: 12px 16px; }
+    .groq-badge { display: none; }
+    .api-banner { padding: 12px 16px; }
+    .api-help { display: none; }
+    .nav { padding: 0 16px; }
+    .main { padding: 20px 16px; }
+    .drop-zone { padding: 40px 18px; }
+    .stats-row { flex-wrap: wrap; }
+    .stat { min-width: 50%; }
+    .btn-ghost { margin-left: 0; width: 100%; text-align: center; }
+    .res-model-tag { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-logo">🎓</div>
+    <div class="header-text">
+      <h1>Notes Quiz Generator</h1>
+      <p>Powered by Groq Vision AI — instant quiz from any notes</p>
+    </div>
+    <div class="groq-badge"><div class="groq-dot"></div>GROQ API</div>
+  </div>
+
+  <!-- API KEY BANNER -->
+  <div class="api-banner">
+    <div class="api-label"><span>🔑</span>Groq API Key</div>
+    <div class="api-input-wrap">
+      <input type="password" class="api-input" id="api-key-input" placeholder="gsk_••••••••••••••••••••••••••••••" />
+      <button class="api-toggle" onclick="toggleApiVis()">👁</button>
+    </div>
+    <button class="api-save" onclick="saveApiKey()">Save Key</button>
+    <span class="api-saved" id="api-saved">✓ Saved</span>
+    <div class="api-help">Free key at <a href="https://console.groq.com/keys" target="_blank">console.groq.com</a></div>
+  </div>
+
+  <!-- NAV -->
+  <div class="nav">
+    <button class="nav-btn active" id="nav-upload" onclick="switchTab('upload')">✦ Generate Quiz</button>
+    <button class="nav-btn" id="nav-history" onclick="switchTab('history')">◈ History</button>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- UPLOAD PANEL -->
+    <div class="panel active" id="panel-upload">
+
+      <!-- IDLE -->
+      <div id="state-idle">
+        <div class="model-label">⚡ Select Groq Model</div>
+        <div class="model-row">
+          <div class="model-chip selected" data-model="meta-llama/llama-4-scout-17b-16e-instruct" onclick="selectModel(this)">
+            👁 Llama 4 Scout <span class="chip-tag">Vision</span>
+          </div>
+          <div class="model-chip" data-model="meta-llama/llama-4-maverick-17b-128e-instruct" onclick="selectModel(this)">
+            🚀 Llama 4 Maverick <span class="chip-tag">Vision</span>
+          </div>
+          <div class="model-chip" data-model="llama-3.3-70b-versatile" onclick="selectModel(this)">
+            📝 Llama 3.3 70B <span class="chip-tag dim">Text only</span>
+          </div>
+          <div class="model-chip" data-model="mixtral-8x7b-32768" onclick="selectModel(this)">
+            ⚡ Mixtral 8x7B <span class="chip-tag dim">Text only</span>
+          </div>
+        </div>
+
+        <div class="drop-zone" id="drop-zone"
+          onclick="document.getElementById('file-input').click()"
+          ondragover="handleDragOver(event)" ondragleave="handleDragLeave()" ondrop="handleDrop(event)">
+          <span class="drop-icon">📚</span>
+          <h2>Drop your class notes here</h2>
+          <p>Drag & drop any file — or click to browse</p>
+          <div class="format-tags">
+            <span class="tag">.TXT</span>
+            <span class="tag">.DOC</span>
+            <span class="tag">.DOCX</span>
+            <span class="tag">.XLSX</span>
+            <span class="tag">.CSV</span>
+            <span class="tag vision">👁 .JPG</span>
+            <span class="tag vision">👁 .PNG</span>
+            <span class="tag vision">👁 .WEBP</span>
+          </div>
+          <button class="browse-btn" onclick="event.stopPropagation();document.getElementById('file-input').click()">Browse Files</button>
+          <div><span class="vision-note">👁 Vision-enabled — upload a photo of handwritten notes!</span></div>
+          <input type="file" id="file-input" style="display:none"
+            accept=".txt,.doc,.docx,.xlsx,.xls,.csv,.jpg,.jpeg,.png,.webp,.gif"
+            onchange="handleFileChange(event)" />
+        </div>
+
+        <div class="img-thumb-wrap" id="img-thumb-wrap">
+          <div class="img-thumb-inner">
+            <img id="img-thumb" class="img-thumb" src="" alt="preview" />
+            <div class="img-thumb-info">
+              <div id="img-thumb-name" style="font-size:13px;color:var(--text-muted)"></div>
+              <div class="img-vision-tag">👁 Will be analysed by Groq Vision</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-strip">
+          <strong>What you get:</strong> A beautifully formatted PDF with <strong>30 multiple-choice questions</strong> (lettered, correct answers highlighted) + <strong>10 short-answer questions</strong>, generated by Groq AI — even from <strong>photos of handwritten notes</strong> via Vision models.
+        </div>
+      </div>
+
+      <!-- PROCESSING -->
+      <div id="state-processing" style="display:none">
+        <div class="processing-card">
+          <div class="spinner-wrap"><div class="spinner"></div><div class="spinner-inner"></div></div>
+          <h2>Crafting your quiz…</h2>
+          <p class="sub">Generating 30 MCQs + 10 short answers with Groq AI</p>
+          <p class="fname" id="proc-fname"></p>
+          <p class="mused">⚡ <span id="proc-model-label"></span></p>
+          <div class="steps">
+            <div class="step active" id="step-1"><span class="step-num">📂</span>Reading</div>
+            <div class="step" id="step-2"><span class="step-num">🧠</span>AI Analysis</div>
+            <div class="step" id="step-3"><span class="step-num">✍</span>Building</div>
+            <div class="step" id="step-4"><span class="step-num">✅</span>Done</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ERROR -->
+      <div id="state-error" style="display:none">
+        <div class="error-card">
+          <h2>⚠ Something went wrong</h2>
+          <div class="error-box" id="error-msg"></div>
+          <button class="btn-secondary" style="margin-top:18px" onclick="resetState()">Try another file</button>
+        </div>
+      </div>
+
+      <!-- RESULT -->
+      <div id="state-result" style="display:none">
+        <div class="result-card">
+          <div class="result-header">
+            <div class="result-icon">✓</div>
+            <div>
+              <h2>Quiz Ready!</h2>
+              <p id="res-meta"></p>
+            </div>
+            <div class="res-model-tag" id="res-model-tag"></div>
+          </div>
+          <div class="stats-row">
+            <div class="stat"><div class="stat-num" id="stat-mcq">30</div><div class="stat-label">Multiple Choice</div></div>
+            <div class="stat"><div class="stat-num" id="stat-short">10</div><div class="stat-label">Short Answer</div></div>
+            <div class="stat"><div class="stat-num" id="stat-total">40</div><div class="stat-label">Total Questions</div></div>
+          </div>
+          <div class="result-actions">
+            <button class="btn-primary" onclick="downloadCurrentPDF()">⬇ Download PDF</button>
+            <button class="btn-secondary" id="prev-btn" onclick="togglePreview()">Preview Questions</button>
+            <button class="btn-ghost" onclick="resetState()">Upload Another</button>
+          </div>
+          <div class="preview-panel" id="preview-panel">
+            <div class="preview-section">
+              <h3>📋 Multiple Choice — first 5</h3>
+              <div id="preview-mcqs"></div>
+            </div>
+            <div class="preview-section">
+              <h3>✍ Short Answer — first 3</h3>
+              <div id="preview-shorts"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /upload panel -->
+
+    <!-- HISTORY PANEL -->
+    <div class="panel" id="panel-history">
+      <div id="history-empty" class="history-empty">
+        <span class="ei">📂</span>
+        <h3>No history yet</h3>
+        <p style="font-size:14px;margin-top:6px">Generated quizzes will appear here for easy re-download</p>
+      </div>
+      <div id="history-content" style="display:none">
+        <div class="section-title">Recent Quizzes</div>
+        <div class="history-list" id="history-list"></div>
+        <div style="margin-top:18px;text-align:right">
+          <button class="btn-secondary" onclick="clearHistory()">Clear History</button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────
+let currentQuiz = null, currentFileName = '', currentFileSize = 0;
+let currentModel = 'meta-llama/llama-4-scout-17b-16e-instruct';
+let history = [], previewOpen = false;
+
+const VISION_MODELS = ['meta-llama/llama-4-scout-17b-16e-instruct','meta-llama/llama-4-maverick-17b-128e-instruct'];
+
+// ─── Storage ─────────────────────────────────────────────────────
+const ls = {
+  get: k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch(e) { return null; } },
+  set: (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} },
+  del: k => { try { localStorage.removeItem(k); } catch(e) {} }
+};
+
+// ─── Init ─────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  const k = ls.get('groq-api-key');
+  if (k) document.getElementById('api-key-input').value = k;
+  const h = ls.get('quiz-history');
+  if (h && Array.isArray(h)) { history = h; updateNavLabel(); }
+});
+
+// ─── API Key ──────────────────────────────────────────────────────
+function toggleApiVis() {
+  const inp = document.getElementById('api-key-input');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+function saveApiKey() {
+  const k = document.getElementById('api-key-input').value.trim();
+  if (!k) return;
+  ls.set('groq-api-key', k);
+  const el = document.getElementById('api-saved');
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2000);
+}
+function getApiKey() { return ls.get('groq-api-key') || document.getElementById('api-key-input').value.trim() || ''; }
+
+// ─── Tabs ─────────────────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-' + tab).classList.add('active');
+  document.getElementById('nav-' + tab).classList.add('active');
+  if (tab === 'history') renderHistory();
+}
+
+// ─── Model ───────────────────────────────────────────────────────
+function selectModel(el) {
+  document.querySelectorAll('.model-chip').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  currentModel = el.dataset.model;
+}
+
+// ─── Drag & Drop ──────────────────────────────────────────────────
+function handleDragOver(e) { e.preventDefault(); document.getElementById('drop-zone').classList.add('dragging'); }
+function handleDragLeave() { document.getElementById('drop-zone').classList.remove('dragging'); }
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('dragging');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+}
+function handleFileChange(e) {
+  const f = e.target.files[0];
+  if (f) handleFile(f);
+  e.target.value = '';
+}
+
+function handleFile(file) {
+  const img = /\.(jpg|jpeg|png|webp|gif)$/i.test(file.name);
+  if (img) {
+    showImgThumb(file);
+  } else {
+    document.getElementById('img-thumb-wrap').classList.remove('show');
+  }
+  processFile(file);
+}
+
+function showImgThumb(file) {
+  const r = new FileReader();
+  r.onload = e => {
+    document.getElementById('img-thumb').src = e.target.result;
+    document.getElementById('img-thumb-name').textContent = file.name;
+    document.getElementById('img-thumb-wrap').classList.add('show');
+  };
+  r.readAsDataURL(file);
+}
+
+// ─── File extraction ──────────────────────────────────────────────
+function extractFile(file) {
+  const n = file.name.toLowerCase();
+  return new Promise(async (res, rej) => {
+    try {
+      if (n.endsWith('.txt')) {
+        const r = new FileReader();
+        r.onload = e => res({ type: 'text', content: e.target.result });
+        r.onerror = () => rej(new Error('Cannot read text file.'));
+        r.readAsText(file);
+      } else if (n.endsWith('.docx') || n.endsWith('.doc')) {
+        const buf = await file.arrayBuffer();
+        const out = await mammoth.extractRawText({ arrayBuffer: buf });
+        res({ type: 'text', content: out.value });
+      } else if (n.endsWith('.xlsx') || n.endsWith('.xls') || n.endsWith('.csv')) {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        let txt = '';
+        wb.SheetNames.forEach(s => { txt += XLSX.utils.sheet_to_csv(wb.Sheets[s]) + '\n\n'; });
+        res({ type: 'text', content: txt });
+      } else {
+        const r = new FileReader();
+        r.onload = e => res({ type: 'image', content: e.target.result.split(',')[1], mimeType: file.type || 'image/jpeg' });
+        r.onerror = () => rej(new Error('Cannot read image file.'));
+        r.readAsDataURL(file);
+      }
+    } catch(e) { rej(e); }
+  });
+}
+
+// ─── Main process ─────────────────────────────────────────────────
+async function processFile(file) {
+  const apiKey = getApiKey();
+  if (!apiKey) { showError('Please enter your Groq API key above. Get one free at console.groq.com/keys'); return; }
+
+  currentFileName = file.name;
+  currentFileSize = file.size;
+  currentQuiz = null;
+  previewOpen = false;
+  showState('processing');
+  document.getElementById('proc-fname').textContent = '📄 ' + file.name + ' · ' + fmtSize(file.size);
+  document.getElementById('proc-model-label').textContent = currentModel;
+  setStep(1);
+
+  try {
+    const extracted = await extractFile(file);
+    if (extracted.type === 'text' && (!extracted.content || extracted.content.trim().length < 30)) {
+      throw new Error('The file appears empty or has very little text. Please upload notes with more content.');
+    }
+
+    setStep(2);
+    const quiz = await callGroq(extracted, apiKey);
+    setStep(3);
+    currentQuiz = quiz;
+
+    document.getElementById('stat-mcq').textContent = quiz.mcqs.length;
+    document.getElementById('stat-short').textContent = quiz.shorts.length;
+    document.getElementById('stat-total').textContent = quiz.mcqs.length + quiz.shorts.length;
+    document.getElementById('res-meta').textContent = file.name + ' · ' + fmtSize(file.size);
+    document.getElementById('res-model-tag').textContent = '⚡ ' + currentModel.split('/').pop();
+
+    buildPreview(quiz);
+    document.getElementById('preview-panel').classList.remove('open');
+    document.getElementById('prev-btn').textContent = 'Preview Questions';
+    setStep(4);
+    setTimeout(() => showState('result'), 400);
+
+    const entry = { id: Date.now(), name: file.name, size: file.size, date: new Date().toISOString(), mcqCount: quiz.mcqs.length, shortCount: quiz.shorts.length, model: currentModel, isImage: extracted.type === 'image', quiz };
+    history = [entry, ...history].slice(0, 20);
+    ls.set('quiz-history', history);
+    updateNavLabel();
+
+  } catch(e) {
+    showError(e.message || 'Something went wrong. Check your API key and try again.');
+  }
+}
+
+// ─── Groq API ─────────────────────────────────────────────────────
+async function callGroq(extracted, apiKey) {
+  if (extracted.type === 'image' && !VISION_MODELS.includes(currentModel)) {
+    throw new Error('The selected model does not support image input. Please select "Llama 4 Scout" or "Llama 4 Maverick" (Vision models) to process image files.');
+  }
+
+  const system = `You are an expert educator. Generate a comprehensive quiz from the provided study notes.
+Return ONLY a valid JSON object — no markdown fences, no preamble, nothing else outside the JSON.
+Required structure:
+{"mcqs":[{"q":"Question","opts":["A) option","B) option","C) option","D) option"],"ans":"A"}],"shorts":[{"q":"Question","a":"Answer in 2-4 sentences."}]}
+Rules: exactly 30 MCQs, exactly 10 short answers. Options labeled A) B) C) D). "ans" is one letter A-D. Questions progressively challenging. Cover definitions, concepts, applications, analysis.`;
+
+  const userContent = extracted.type === 'image'
+    ? [{ type: 'image_url', image_url: { url: `data:${extracted.mimeType};base64,${extracted.content}` } },
+       { type: 'text', text: 'These are class notes in the image. Generate a comprehensive 30-MCQ + 10 short-answer quiz from all visible content.' }]
+    : 'Generate a comprehensive quiz from these class notes:\n\n' + extracted.content.slice(0, 14000);
+
+  const body = {
+    model: currentModel,
+    max_tokens: 6000,
+    temperature: 0.4,
+    messages: [{ role: 'system', content: system }, { role: 'user', content: userContent }]
+  };
+
+  // Only add response_format for text (some vision endpoints may not support it)
+  if (extracted.type !== 'image') body.response_format = { type: 'json_object' };
+
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+    body: JSON.stringify(body)
+  });
+
+  if (!res.ok) {
+    let msg = 'Groq API error (' + res.status + ').';
+    try {
+      const d = await res.json();
+      const detail = d?.error?.message || '';
+      if (res.status === 401) msg = 'Invalid API key. Please double-check your Groq API key.';
+      else if (res.status === 429) msg = 'Rate limit reached. Please wait a moment and try again.';
+      else if (res.status === 413) msg = 'File too large for the API. Please try a smaller image or shorter notes.';
+      else if (detail) msg = detail;
+    } catch(_) {}
+    throw new Error(msg);
+  }
+
+  const data = await res.json();
+  const raw = (data.choices?.[0]?.message?.content || '').replace(/```json|```/g, '').trim();
+
+  let parsed;
+  try { parsed = JSON.parse(raw); }
+  catch(e) {
+    // Try to extract JSON from the response
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (match) { try { parsed = JSON.parse(match[0]); } catch(_) {} }
+    if (!parsed) throw new Error('Could not parse AI response as JSON. Please try again.');
+  }
+
+  if (!Array.isArray(parsed.mcqs) || !Array.isArray(parsed.shorts)) throw new Error('Unexpected AI response format. Please try again.');
+  if (parsed.mcqs.length < 5) throw new Error('AI generated too few questions. Please provide more detailed notes.');
+  return parsed;
+}
+
+// ─── UI ───────────────────────────────────────────────────────────
+function showState(s) {
+  ['idle','processing','error','result'].forEach(n => {
+    document.getElementById('state-' + n).style.display = n === s ? 'block' : 'none';
+  });
+}
+function showError(msg) {
+  document.getElementById('error-msg').textContent = msg;
+  showState('error');
+}
+function resetState() {
+  currentQuiz = null; previewOpen = false;
+  document.getElementById('img-thumb-wrap').classList.remove('show');
+  showState('idle');
+}
+function setStep(n) {
+  for (let i = 1; i <= 4; i++) {
+    const el = document.getElementById('step-' + i);
+    el.classList.remove('active','done');
+    if (i < n) el.classList.add('done');
+    else if (i === n) el.classList.add('active');
+  }
+}
+
+// ─── Preview ─────────────────────────────────────────────────────
+function buildPreview(quiz) {
+  const mq = document.getElementById('preview-mcqs');
+  mq.innerHTML = '';
+  quiz.mcqs.slice(0,5).forEach((m,i) => {
+    const d = document.createElement('div');
+    d.className = 'mcq-item';
+    d.innerHTML = `<div class="mcq-q">${i+1}. ${esc(m.q)}</div>` +
+      (m.opts||[]).map(o => `<div class="mcq-opt${o.trim().startsWith(m.ans+')')?' correct':''}">${o.trim().startsWith(m.ans+')')? '✓ ':' '}${esc(o)}</div>`).join('');
+    mq.appendChild(d);
+  });
+  const sq = document.getElementById('preview-shorts');
+  sq.innerHTML = '';
+  quiz.shorts.slice(0,3).forEach((s,i) => {
+    const d = document.createElement('div');
+    d.className = 'short-item';
+    d.innerHTML = `<div class="short-q">${i+1}. ${esc(s.q)}</div><div class="short-a">${esc(s.a)}</div>`;
+    sq.appendChild(d);
+  });
+}
+function togglePreview() {
+  previewOpen = !previewOpen;
+  document.getElementById('preview-panel').classList.toggle('open', previewOpen);
+  document.getElementById('prev-btn').textContent = previewOpen ? 'Hide Preview' : 'Preview Questions';
+}
+
+// ─── History ─────────────────────────────────────────────────────
+function updateNavLabel() {
+  document.getElementById('nav-history').textContent = history.length ? `◈ History (${history.length})` : '◈ History';
+}
+function renderHistory() {
+  const empty = document.getElementById('history-empty');
+  const content = document.getElementById('history-content');
+  if (!history.length) { empty.style.display='block'; content.style.display='none'; return; }
+  empty.style.display='none'; content.style.display='block';
+  const list = document.getElementById('history-list');
+  list.innerHTML = '';
+  history.forEach(e => {
+    const el = document.createElement('div');
+    el.className = 'history-item';
+    const modelShort = (e.model||'groq').split('/').pop();
+    const qj = JSON.stringify(e.quiz).replace(/\\/g,'\\\\').replace(/"/g,'&quot;');
+    el.innerHTML = `
+      <div class="h-icon">${e.isImage?'🖼️':fileIcon(e.name)}</div>
+      <div class="h-info">
+        <div class="h-name">${esc(e.name)}</div>
+        <div class="h-meta">
+          <span>📋 ${e.mcqCount} MCQs</span>
+          <span>✍ ${e.shortCount} Short</span>
+          <span>🕐 ${fmtDate(e.date)}</span>
+          <span>${fmtSize(e.size)}</span>
+          <span class="h-badge">⚡ ${esc(modelShort)}</span>
+          ${e.isImage?'<span class="h-badge">👁 Vision</span>':''}
+        </div>
+      </div>
+      <button class="h-dl" onclick='downloadPDF(${qj},"${esc(e.name)}")'>⬇ PDF</button>`;
+    list.appendChild(el);
+  });
+}
+function clearHistory() { history=[]; ls.del('quiz-history'); updateNavLabel(); renderHistory(); }
+
+// ─── PDF Generation ───────────────────────────────────────────────
+function downloadCurrentPDF() { if (currentQuiz) downloadPDF(currentQuiz, currentFileName); }
+
+function downloadPDF(quiz, fileName) {
+  if (typeof quiz === 'string') { try { quiz = JSON.parse(quiz); } catch(e) { alert('Could not load quiz data.'); return; } }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const W=210, M=20, CW=W-M*2;
+  let y=M;
+
+  const C = {
+    bg:[10,13,15], surface:[15,20,26], teal:[0,201,167],
+    tealDim:[0,100,84], text:[221,238,245], muted:[90,130,148],
+    dim:[40,65,78], green:[0,175,145]
+  };
+
+  function newPage() { doc.addPage(); doc.setFillColor(...C.bg); doc.rect(0,0,W,297,'F'); y=M; }
+  function checkY(n) { if (y+n>278) newPage(); }
+
+  // Title page
+  doc.setFillColor(...C.bg); doc.rect(0,0,W,297,'F');
+  doc.setFillColor(...C.teal); doc.rect(0,0,W,2.5,'F'); doc.rect(0,294.5,W,2.5,'F');
+
+  // Card
+  doc.setFillColor(...C.surface); doc.roundedRect(M-6,50,CW+12,152,5,5,'F');
+  doc.setDrawColor(...C.tealDim); doc.setLineWidth(0.4); doc.roundedRect(M-6,50,CW+12,152,5,5,'S');
+  // Top teal accent on card
+  doc.setFillColor(...C.teal); doc.rect(M-6,50,CW+12,1.5,'F');
+
+  doc.setFont('times','bold'); doc.setTextColor(...C.text); doc.setFontSize(28);
+  doc.text('Class Notes Quiz', W/2, 84, {align:'center'});
+
+  doc.setFont('times','italic'); doc.setFontSize(12); doc.setTextColor(...C.muted);
+  const fnl = doc.splitTextToSize(fileName, CW-16);
+  doc.text(fnl, W/2, 96, {align:'center'});
+
+  doc.setFillColor(...C.tealDim); doc.rect(M+25,106,CW-50,0.4,'F');
+
+  doc.setFont('times','normal'); doc.setFontSize(10); doc.setTextColor(...C.dim);
+  doc.text('Generated ' + new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}), W/2,115,{align:'center'});
+
+  [{label:'Multiple Choice',val:quiz.mcqs.length,x:M+12},{label:'Short Answer',val:quiz.shorts.length,x:M+90}].forEach(b=>{
+    doc.setFillColor(18,25,32); doc.roundedRect(b.x,128,74,40,3,3,'F');
+    doc.setFillColor(...C.teal); doc.rect(b.x,128,74,1.5,'F');
+    doc.setDrawColor(28,42,52); doc.setLineWidth(0.3); doc.roundedRect(b.x,128,74,40,3,3,'S');
+    doc.setFont('times','bold'); doc.setFontSize(26); doc.setTextColor(...C.teal);
+    doc.text(String(b.val), b.x+37, 148, {align:'center'});
+    doc.setFont('times','normal'); doc.setFontSize(8); doc.setTextColor(...C.dim);
+    doc.text(b.label.toUpperCase(), b.x+37, 158, {align:'center'});
+  });
+
+  doc.setFont('times','italic'); doc.setFontSize(9); doc.setTextColor(...C.tealDim);
+  doc.text('Powered by Groq AI', W/2, 182, {align:'center'});
+
+  // MCQ Section
+  newPage();
+  doc.setFillColor(...C.surface); doc.rect(M,y,CW,17,'F');
+  doc.setFillColor(...C.teal); doc.rect(M,y,3.5,17,'F');
+  doc.setFont('times','bold'); doc.setFontSize(12); doc.setTextColor(...C.teal);
+  doc.text('SECTION A  ─  MULTIPLE CHOICE QUESTIONS', M+9, y+11.5);
+  y+=23;
+  doc.setFont('times','italic'); doc.setFontSize(9.5); doc.setTextColor(...C.dim);
+  doc.text('Circle the best answer. Correct answers are shown in teal.', M, y);
+  y+=10;
+
+  quiz.mcqs.forEach((mcq,i)=>{
+    const qls = doc.splitTextToSize((i+1)+'. '+mcq.q, CW-8);
+    let oh=0;
+    (mcq.opts||[]).forEach(o=>{ oh+=doc.splitTextToSize('    '+o,CW-12).length*5.4; });
+    const needed = qls.length*6+oh+14;
+    checkY(needed);
+    doc.setFillColor(14,20,24); doc.rect(M,y-2,CW,needed,'F');
+    doc.setFont('times','bold'); doc.setFontSize(10.5); doc.setTextColor(...C.text);
+    doc.text(qls, M+5, y+5);
+    y+=qls.length*6+3;
+    (mcq.opts||[]).forEach(opt=>{
+      const ok = opt.trim().startsWith(mcq.ans+')');
+      const ol = doc.splitTextToSize('    '+opt, CW-10);
+      doc.setFont('times',ok?'bold':'normal'); doc.setFontSize(9.5);
+      doc.setTextColor(ok?C.green[0]:C.dim[0], ok?C.green[1]:C.dim[1], ok?C.green[2]:C.dim[2]);
+      doc.text(ol, M+7, y); y+=ol.length*5.4;
+    });
+    y+=7;
+  });
+
+  // Short Answer Section
+  newPage();
+  doc.setFillColor(...C.surface); doc.rect(M,y,CW,17,'F');
+  doc.setFillColor(...C.teal); doc.rect(M,y,3.5,17,'F');
+  doc.setFont('times','bold'); doc.setFontSize(12); doc.setTextColor(...C.teal);
+  doc.text('SECTION B  ─  SHORT ANSWER QUESTIONS', M+9, y+11.5);
+  y+=23;
+  doc.setFont('times','italic'); doc.setFontSize(9.5); doc.setTextColor(...C.dim);
+  doc.text('Answer each question in 2–4 complete sentences.', M, y);
+  y+=10;
+
+  quiz.shorts.forEach((s,i)=>{
+    const qls = doc.splitTextToSize((i+1)+'. '+s.q, CW-8);
+    const als = doc.splitTextToSize('Answer: '+s.a, CW-14);
+    const needed = qls.length*6+als.length*5.4+18;
+    checkY(needed);
+    doc.setFillColor(14,20,24); doc.rect(M,y-2,CW,needed,'F');
+    doc.setFillColor(...C.tealDim); doc.rect(M,y-2,2.5,needed,'F');
+    doc.setFont('times','bold'); doc.setFontSize(10.5); doc.setTextColor(...C.text);
+    doc.text(qls, M+5, y+5); y+=qls.length*6+3;
+    doc.setFont('times','italic'); doc.setFontSize(9.5); doc.setTextColor(...C.green);
+    doc.text(als, M+9, y); y+=als.length*5.4+11;
+  });
+
+  // Footers
+  const total = doc.internal.getNumberOfPages();
+  for (let p=1;p<=total;p++) {
+    doc.setPage(p);
+    doc.setFillColor(...C.teal); doc.rect(0,293,W,0.4,'F');
+    doc.setFont('times','normal'); doc.setFontSize(8); doc.setTextColor(...C.dim);
+    doc.text('Notes Quiz Generator · Powered by Groq AI', M, 296.5);
+    doc.text('Page '+p+' of '+total, W-M, 296.5, {align:'right'});
+  }
+
+  doc.save(fileName.replace(/\.[^/.]+$/,'') + '_quiz.pdf');
+}
+
+// ─── Utils ────────────────────────────────────────────────────────
+function fmtSize(n) { if(!n)return''; if(n<1024)return n+' B'; if(n<1048576)return(n/1024).toFixed(1)+' KB'; return(n/1048576).toFixed(1)+' MB'; }
+function fmtDate(iso) { return new Date(iso).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function fileIcon(name) { const e=(name.split('.').pop()||'').toLowerCase(); return{txt:'📄',docx:'📝',doc:'📝',xlsx:'📊',xls:'📊',csv:'📊'}[e]||'📁'; }
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+</script>
+</body>
+</html>
